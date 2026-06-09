@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>电商经营诊断 Agent</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='app.css') }}">
+  <script src="{{ url_for('static', path='vendor/chart.umd.min.js') }}" defer></script>
+  <script src="{{ url_for('static', path='vendor/marked.min.js') }}" defer></script>
+  <script src="{{ url_for('static', path='vendor/purify.min.js') }}" defer></script>
+  <script src="{{ url_for('static', path='app.js') }}" defer></script>
+</head>
+<body>
+  <div class="pastel-orb orb-mint"></div>
+  <div class="pastel-orb orb-pink"></div>
+  <div class="pastel-orb orb-blue"></div>
+
+  <main class="shell">
+    <header class="hero">
+      <div>
+        <p class="eyebrow">Pastel Commerce Studio</p>
+        <h1>电商经营诊断 Agent</h1>
+        <p class="hero-copy">用柔和看板查看订单数据、退货风险和经营趋势。模型配置已由后端管理，前端用户可以直接提问。</p>
+      </div>
+      <div class="dataset-card">
+        <span class="status-dot {% if load_error %}danger{% endif %}"></span>
+        <div>
+          <strong>{% if load_error %}数据加载异常{% else %}默认数据集已就绪{% endif %}</strong>
+          <small>{% if load_error %}{{ load_error }}{% else %}synthetic_ecommerce_sales_2025.csv{% endif %}</small>
+        </div>
+      </div>
+    </header>
+
+    {% if load_error %}
+      <section class="panel warning-panel">
+        <h2>无法启动看板</h2>
+        <p>{{ load_error }}</p>
+      </section>
+    {% else %}
+      <section class="kpi-grid" id="kpiGrid" aria-label="核心经营指标"></section>
+
+      <section class="dashboard-grid">
+        <article class="panel chart-panel span-2">
+          <div class="panel-head">
+            <div>
+              <p class="eyebrow">Revenue Bloom</p>
+              <h2>月度营收趋势</h2>
+            </div>
+            <span class="pill" id="dateRange">加载中</span>
+          </div>
+          <div class="chart-box chart-box-lg">
+            <canvas id="monthlyRevenueChart"></canvas>
+          </div>
+        </article>
+
+        <article class="panel status-panel">
+          <div class="panel-head compact">
+            <div>
+              <p class="eyebrow">Agent Status</p>
+              <h2>运行状态</h2>
+            </div>
+          </div>
+          <div class="status-stack">
+            <div class="status-row">
+              <span class="status-icon mint"></span>
+              <div>
+                <strong>数据集</strong>
+                <small>本地 CSV 已载入</small>
+              </div>
+            </div>
+            <div class="status-row" id="modelStatusRow">
+              <span class="status-icon blue"></span>
+              <div>
+                <strong id="modelStatusTitle">模型状态</strong>
+                <small id="modelStatusText">加载中</small>
+              </div>
+            </div>
+            <div class="status-row">
+              <span class="status-icon pink"></span>
+              <div>
+                <strong>本地历史</strong>
+                <small id="historyCount">当前浏览器 0 条记录</small>
+              </div>
+            </div>
+          </div>
+          <p class="hint">模型增强由后端本地配置托管，前端用户无需填写或保存敏感信息。</p>
+        </article>
+
+        <article class="panel chart-panel">
+          <div class="panel-head compact">
+            <div>
+              <p class="eyebrow">Category</p>
+              <h2>品类营收</h2>
+            </div>
+          </div>
+          <div class="chart-box">
+            <canvas id="categoryRevenueChart"></canvas>
+          </div>
+        </article>
+
+        <article class="panel chart-panel">
+          <div class="panel-head compact">
+            <div>
+              <p class="eyebrow">Region</p>
+              <h2>地区营收</h2>
+            </div>
+          </div>
+          <div class="chart-box">
+            <canvas id="regionRevenueChart"></canvas>
+          </div>
+        </article>
+
+        <article class="panel chart-panel">
+          <div class="panel-head compact">
+            <div>
+              <p class="eyebrow">Returns</p>
+              <h2>品类退货率</h2>
+            </div>
+          </div>
+          <div class="chart-box">
+            <canvas id="categoryReturnChart"></canvas>
+          </div>
+        </article>
+      </section>
+
+      <section class="lower-grid">
+        <article class="panel ask-panel">
+          <div class="panel-head">
+            <div>
+              <p class="eyebrow">Ask the Agent</p>
+              <h2>经营问答</h2>
+            </div>
+            <span class="pill ghost" id="routeBadge">等待问题</span>
+          </div>
+          <p class="section-copy">直接输入经营问题。系统会优先使用后端模型配置生成增强回答；模型不可用时自动回退到本地确定性分析。</p>
+          <div class="examples" aria-label="示例问题">
+            {% for example in examples %}
+              <button type="button" class="example-chip" data-question="{{ example }}">{{ example }}</button>
+            {% endfor %}
+          </div>
+          <form id="questionForm" class="question-form">
+            <textarea id="question" rows="4" placeholder="例如：哪些品类退货风险最高？"></textarea>
+            <button type="submit" id="askButton">生成诊断</button>
+          </form>
+          <div class="answer-status" id="answerStatus"></div>
+          <div class="answer-card" id="answerCard">
+            <h3>回答会显示在这里</h3>
+            <p>对话历史会保存在当前浏览器本地，刷新页面后仍可查看。</p>
+          </div>
+          <details class="local-details" id="localDetails" hidden>
+            <summary>查看本地确定性分析</summary>
+            <pre id="localAnswer"></pre>
+          </details>
+        </article>
+
+        <aside class="panel history-panel">
+          <div class="panel-head">
+            <div>
+              <p class="eyebrow">Local Memory</p>
+              <h2>本地对话历史</h2>
+            </div>
+            <button type="button" class="text-button" id="clearHistoryButton">清空</button>
+          </div>
+          <div class="history-list" id="historyList">
+            <p class="empty-history">暂无历史。提问后会自动保存在当前浏览器。</p>
+          </div>
+        </aside>
+
+        <article class="panel risk-panel span-full">
+          <div class="panel-head">
+            <div>
+              <p class="eyebrow">Risk Jelly</p>
+              <h2>退货风险分层</h2>
+            </div>
+          </div>
+          <div class="risk-table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>品类</th>
+                  <th>评分段</th>
+                  <th>配送段</th>
+                  <th>折扣段</th>
+                  <th>订单</th>
+                  <th>退货率</th>
+                </tr>
+              </thead>
+              <tbody id="riskTable"></tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+    {% endif %}
+  </main>
+</body>
+</html>
